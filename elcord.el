@@ -1,4 +1,4 @@
-;;; elcord.el --- Allows you to integrate Rich Presence from Discord
+;;; elcord.el --- Allows you to integrate Rich Presence from Discord -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2017 heatingdevice
 
@@ -8,7 +8,7 @@
 ;; Version: 1.1.0
 ;; Keywords: games
 ;; Homepage: https://github.com/Mstrodl/elcord
-;; Package-Requires: ((emacs "25.1"))
+;; Package-Requires: ((emacs "30.1"))
 ;; License: MIT
 
 ;;; Commentary:
@@ -45,7 +45,8 @@ See <https://discordapp.com/developers/applications/me>."
 
 (defcustom elcord-icon-base
   '"https://raw.githubusercontent.com/Mstrodl/elcord/master/icons/"
-  "Base URL for icon images. Mode icons will be loaded from this URL + the icon name + '.png'"
+  "Base URL for icon images.
+Mode icons will be loaded from this URL + the icon name + \".png\"."
   :type '(choice (const :tag "Elcord GitHub Repository"
                         "https://raw.githubusercontent.com/Mstrodl/elcord/master/icons/")
                  (string :tag "Use the specified URL base")
@@ -64,7 +65,8 @@ See <https://discordapp.com/developers/applications/me>."
 
 (defcustom elcord-idle-message "Getting something to drink..."
   "Message to show when elcord status is idle."
-  :type 'string)
+  :type 'string
+  :group 'elcord)
 
 (defcustom elcord-quiet 'nil
   "Whether or not to supress elcord messages (connecting, disconnecting, etc.)"
@@ -83,7 +85,7 @@ See <https://discordapp.com/developers/applications/me>."
                                     (dart-mode . "dart-mode_icon")
                                     (dockerfile-mode . "dockerfile-mode_icon")
                                     (elixir-mode . "elixir-mode_icon")
-                                    (emacs-lisp-mode . (elcord--editor-icon))
+                                    (emacs-lisp-mode . elcord--editor-icon-name)
                                     (enh-ruby-mode . "ruby-mode_icon")
                                     (erc-mode . "irc-mode_icon")
                                     (erlang-mode . "erlang-mode_icon")
@@ -125,13 +127,14 @@ See <https://discordapp.com/developers/applications/me>."
                                     (solidity-mode . "solidity-mode_icon")
                                     (sh-mode . "comint-mode_icon")
                                     (terraform-mode . "terraform-mode_icon")
+                                    (tsx-ts-mode . "react-mode_icon")
                                     (typescript-mode . "typescript-mode_icon")
                                     (zig-mode . "zig-mode_icon")
                                     (janet-mode . "janet-mode_icon")
                                     ("^slime-.*" . "lisp-mode_icon")
                                     ("^sly-.*$" . "lisp-mode_icon"))
   "Mapping alist of major modes to icon names to have elcord use.
-Note, these icon names must be available as 'small_image' in Discord."
+Note, these icon names must be available as `small_image' in Discord."
   :type '(alist :key-type (choice (symbol :tag "Mode name")
                                   (regexp :tag "Regex"))
                 :value-type (choice (string :tag "Icon name")
@@ -157,7 +160,7 @@ Note, these icon names must be available as 'small_image' in Discord."
                                     (lisp-mode . "Common Lisp")
                                     (markdown-mode . "Markdown")
                                     (magit-mode . "It's Magit!")
-                                    ("mhtml-mode" . "HTML")
+                                    (mhtml-mode . "HTML")
                                     (nasm-mode . "NASM")
                                     (nim-mode . "Nim")
                                     (ocaml-mode . "OCaml")
@@ -170,8 +173,9 @@ Note, these icon names must be available as 'small_image' in Discord."
                                     (sly-mrepl-mode . "Sly-REPL")
                                     (solidity-mode . "Solidity")
                                     (terraform-mode . "Terraform")
+                                    (tsx-ts-mode . "TSX")
                                     (typescript-mode . "Typescript")
-                                    (php-mode "PHP"))
+                                    (php-mode . "PHP"))
   "Mapping alist of major modes to text labels to have elcord use."
   :type '(alist :key-type (choice (symbol :tag "Mode name")
                                   (regexp :tag "Regex"))
@@ -180,12 +184,11 @@ Note, these icon names must be available as 'small_image' in Discord."
   :group 'elcord)
 
 (defcustom elcord-display-elapsed 't
-  "When enabled, Discord status will display the elapsed time since Emacs \
-has been started."
+  "When enabled, Discord status displays elapsed time since Emacs started."
   :type 'boolean
   :group 'elcord)
 
-(defvar elcord--startup-time (string-to-number (format-time-string "%3N" (current-time))))
+(defvar elcord--startup-time (string-to-number (format-time-string "%s" (current-time))))
 
 (defcustom elcord-display-buffer-details 't
   "When enabled, Discord status will display buffer name and line numbers:
@@ -213,7 +216,7 @@ Swap this with your own function if you want a custom buffer-details message."
   :group 'elcord)
 
 (defcustom elcord-use-major-mode-as-main-icon 'nil
-  "When enabled, the major mode determines the main icon, rather than it being the editor."
+  "When enabled, use the major mode as the main icon instead of the editor."
   :type 'boolean
   :group 'elcord)
 
@@ -244,13 +247,16 @@ When visiting a boring buffer, it will not show in the elcord presence."
 
 (defcustom elcord-discord-ipc-path 'nil
   "Path to the Discord IPC pipe. When nil, the default path is used."
-  :type 'string
+  :type '(choice (const :tag "Default" nil)
+                 (string :tag "Path"))
   :group 'elcord)
 
 ;;;###autoload
 (define-minor-mode elcord-mode
   "Global minor mode for displaying Rich Presence in Discord."
-  nil nil nil
+  :init-value nil
+  :lighter nil
+  :keymap nil
   :require 'elcord
   :global t
   :group 'elcord
@@ -277,7 +283,7 @@ When visiting a boring buffer, it will not show in the elcord presence."
 nil when elcord is not active.")
 
 (defvar elcord--reconnect-timer nil
-  "Timer used by elcord to attempt connection periodically, when active but disconnected.")
+  "Timer used by elcord to reconnect periodically while disconnected.")
 
 (defvar elcord--sock nil
   "The process used to communicate with Discord IPC.")
@@ -288,10 +294,10 @@ nil when elcord is not active.")
 (defvar elcord--last-known-buffer-name (buffer-name)
   "Last known buffer recorded by elcord.")
 
-(defvar elcord--stdpipe-path (expand-file-name
-                              "stdpipe.ps1"
-                              (file-name-directory (file-truename load-file-name)))
-  "Path to the 'stdpipe' script.
+(defvar elcord--stdpipe-path
+  (when-let* ((file (or load-file-name buffer-file-name)))
+    (expand-file-name "stdpipe.ps1" (file-name-directory (file-truename file))))
+  "Path to the `stdpipe' script.
 On Windows, this script is used as a proxy for the Discord named pipe.
 Unused on other platforms.")
 
@@ -304,23 +310,26 @@ Unused on other platforms.")
       ;; If the user has specified the pipe location, trust them
       elcord-discord-ipc-path
     ;; Otherwise, try to find the pipe in the usual places
-    (let ((candidates
-           (mapcan
-            (lambda (dir)
-              (mapcar
-               (lambda (num)
-                 (expand-file-name (format elcord--discord-ipc-pipe-format num) dir))
-               (number-sequence 0 9)))
-            (list (expand-file-name "app/com.discordapp.Discord"
-                                    (getenv "XDG_RUNTIME_DIR"))
-                  (getenv "XDG_RUNTIME_DIR")
-                  (getenv "TMPDIR")
-                  (getenv "TMP")
-                  (getenv "TEMP")
-                  "/tmp"))))
-      (cl-loop for candidate in candidates
-               until (file-exists-p candidate)
-               finally return candidate))))
+    (let* ((xdg-runtime (getenv "XDG_RUNTIME_DIR"))
+           (dirs (delq nil
+                       (list (when xdg-runtime
+                               (expand-file-name "app/com.discordapp.Discord" xdg-runtime))
+                             (when xdg-runtime
+                               (expand-file-name "snap.discord" xdg-runtime))
+                             xdg-runtime
+                             (getenv "TMPDIR")
+                             (getenv "TMP")
+                             (getenv "TEMP")
+                             "/tmp")))
+           (candidates
+            (mapcan
+             (lambda (dir)
+               (mapcar
+                (lambda (num)
+                  (expand-file-name (format elcord--discord-ipc-pipe-format num) dir))
+                (number-sequence 0 9)))
+             dirs)))
+      (cl-find-if #'file-exists-p candidates))))
 
 (defun elcord--make-process ()
   "Make the asynchronous process that communicates with Discord IPC."
@@ -339,13 +348,14 @@ Unused on other platforms.")
         :filter 'elcord--connection-filter
         :noquery t))
       (t
-       (make-network-process
-        :name "*elcord-sock*"
-        :remote (elcord--find-discord-ipc-pipe)
-        :service nil
-        :sentinel 'elcord--connection-sentinel
-        :filter 'elcord--connection-filter
-        :noquery t)))))
+       (when-let* ((pipe (elcord--find-discord-ipc-pipe)))
+         (make-network-process
+          :name "*elcord-sock*"
+          :remote pipe
+          :service nil
+          :sentinel 'elcord--connection-sentinel
+          :filter 'elcord--connection-filter
+          :noquery t))))))
 
 (defun elcord--enable ()
   "Called when variable ‘elcord-mode’ is enabled."
@@ -355,7 +365,7 @@ Unused on other platforms.")
   (when (eq system-type 'windows-nt)
     (unless (executable-find "powershell")
       (warn "elcord: powershell not available"))
-    (unless (file-exists-p elcord--stdpipe-path)
+    (unless (and elcord--stdpipe-path (file-exists-p elcord--stdpipe-path))
       (warn "elcord: 'stdpipe' script does not exist (%s)" elcord--stdpipe-path)))
   (when elcord-idle-timer
     (run-with-idle-timer
@@ -376,8 +386,10 @@ Unused on other platforms.")
     ;;Empty our presence
     (elcord--empty-presence))
 
-  ;;Stop running idle hook
+  ;;Stop running idle hook and reset idle state
   (cancel-function-timers 'elcord--start-idle)
+  (remove-hook 'pre-command-hook 'elcord--cancel-idle)
+  (setq elcord--idle-status nil)
 
   (elcord--disconnect))
 
@@ -412,19 +424,19 @@ Argument ICON the name of the icon we're resolving."
     (function
      (funcall elcord-icon-base icon))))
 
-(defun elcord--connection-sentinel (process evnt)
+(defun elcord--connection-sentinel (process _evnt)
   "Track connection state change on Discord connection.
 Argument PROCESS The process this sentinel is attached to.
-Argument EVNT The event which triggered the sentinel to run."
+Argument _EVNT The event which triggered the sentinel to run."
   (cl-case (process-status process)
     ((closed exit)
      (elcord--handle-disconnect))
     (t)))
 
-(defun elcord--connection-filter (process evnt)
+(defun elcord--connection-filter (_process _evnt)
   "Track incoming data from Discord connection.
-Argument PROCESS The process this filter is attached to.
-Argument EVNT The available output from the process."
+Argument _PROCESS The process this filter is attached to.
+Argument _EVNT The available output from the process."
   (elcord--start-updates))
 
 (defun elcord--connect ()
@@ -433,12 +445,12 @@ Argument EVNT The available output from the process."
       (ignore-errors
         (unless elcord-quiet
           (message "elcord: attempting reconnect.."))
-        (setq elcord--sock (elcord--make-process))
-        (condition-case nil
-            (elcord--send-packet 0 `(("v" . 1) ("client_id" . ,(elcord--resolve-client-id))))
-          (error
-           (delete-process elcord--sock)
-           (setq elcord--sock nil)))
+        (when (setq elcord--sock (elcord--make-process))
+          (condition-case nil
+              (elcord--send-packet 0 `(("v" . 1) ("client_id" . ,(elcord--resolve-client-id))))
+            (error
+             (delete-process elcord--sock)
+             (setq elcord--sock nil))))
         elcord--sock)))
 
 (defun elcord--disconnect ()
@@ -531,45 +543,55 @@ otherwise if it is a function, call it with `mode' and return that value."
             cell (if result nil (cdr cell))))
     result))
 
+(defun elcord--editor-icon-name (&optional _mode)
+  "The icon name to use to represent the current editor."
+  (cond
+   (elcord-editor-icon elcord-editor-icon)
+   ((boundp 'spacemacs-version) "spacemacs_icon")
+   ((boundp 'doom-version) "doom_icon")
+   (t "emacs_icon")))
+
 (defun elcord--editor-icon ()
-  "The icon to use to represent the current editor."
-  (elcord--resolve-icon-base
-   (cond
-    ((progn elcord-editor-icon) elcord-editor-icon)
-    ((boundp 'spacemacs-version) "spacemacs_icon")
-    ((boundp 'doom-version) "doom_icon")
-    (t "emacs_icon"))))
+  "The icon URL to use to represent the current editor."
+  (elcord--resolve-icon-base (elcord--editor-icon-name)))
+
+(defun elcord--mode-candidates (mode)
+  "Return a list of candidate mode symbols for MODE.
+Includes MODE, all of its parents via `derived-mode-all-parents', and for any
+`*-ts-mode' symbol in the chain, its corresponding `*-mode' symbol right after
+it so tree-sitter modes without extra parents still resolve."
+  (let ((result nil))
+    (dolist (m (derived-mode-all-parents mode))
+      (cl-pushnew m result :test #'eq)
+      (let ((name (symbol-name m)))
+        (when (string-match "\\`\\(.+\\)-ts-mode\\'" name)
+          (when-let* ((classic (intern-soft (concat (match-string 1 name) "-mode"))))
+            (cl-pushnew classic result :test #'eq)))))
+    (nreverse result)))
 
 (defun elcord--mode-icon ()
   "Figure out what icon to use for the current major mode.
 If an icon is mapped by `elcord-mode-icon-alist', then that is used.
 Otherwise, if the mode is a derived mode, try to find an icon for it.
 If no icon is available, use the default icon."
-  (let* ((modes (derived-mode-all-parents major-mode))
-         (mode (pop modes))
-         (ret (elcord--editor-icon)))
-    (while mode
-      (if-let ((icon (elcord--find-mode-entry elcord-mode-icon-alist mode)))
-          (setq ret (elcord--resolve-icon-base icon)
-                mode nil)
-        (setq mode (pop modes))))
-    ret))
+  (or (cl-some (lambda (mode)
+                 (when-let* ((icon (elcord--find-mode-entry elcord-mode-icon-alist mode)))
+                   (elcord--resolve-icon-base icon)))
+               (elcord--mode-candidates major-mode))
+      (elcord--editor-icon)))
 
 (defun elcord--mode-text ()
   "Figure out what text to use for the current major mode.
-If an icon is mapped by `elcord-mode-text-alist', then that is used.
-Otherwise, if the mode is a derived mode, try to find text for its parent,
+If text is mapped by `elcord-mode-text-alist', then that is used.
+Otherwise, if the mode is a derived mode, try to find text for its parent.
 If no text is available, use the value of `mode-name'."
-  (let ((mode major-mode)
-        (ret mode-name))
-    (while mode
-      (if-let ((text (elcord--find-mode-entry elcord-mode-text-alist mode)))
-          (setq ret text
-                mode nil)
-        (setq mode (get mode 'derived-mode-parent))))
-    (unless (stringp ret)
-      (setq ret (format-mode-line ret)))
-    ret))
+  (let ((ret (or (cl-some (lambda (mode)
+                            (elcord--find-mode-entry elcord-mode-text-alist mode))
+                          (elcord--mode-candidates major-mode))
+                 mode-name)))
+    (if (stringp ret)
+        ret
+      (format-mode-line ret))))
 
 (defun elcord--mode-icon-and-text ()
   "Obtain the icon & text to use for the current major mode.
@@ -617,7 +639,7 @@ If no text is available, use the value of `mode-name'."
                            (cons "details" (funcall elcord-buffer-details-format-function))
                            (cons "state" (format "Line %s of %S"
                                                  (format-mode-line "%l")
-                                                 (+ 1 (count-lines (point-min) (point-max))))))
+                                                 (max 1 (count-lines (point-min) (point-max))))))
                         (list
                          (cons "details" (funcall elcord-buffer-details-format-function))))
                     (list
@@ -641,7 +663,7 @@ If no text is available, use the value of `mode-name'."
     (elcord--send-packet 1 presence)))
 
 (defun elcord--buffer-boring-p (buffer-name)
-  "Return non-nil if `BUFFER-NAME' is non-boring per `ELCORD-BORING-BUFFERS-REGEXP-LIST'."
+  "Return non-nil if BUFFER-NAME matches `elcord-boring-buffers-regexp-list'."
   (let ((cell elcord-boring-buffers-regexp-list)
         (result nil))
     (while cell
@@ -664,7 +686,8 @@ If no text is available, use the value of `mode-name'."
     result))
 
 (defun elcord--try-update-presence (new-buffer-name new-buffer-position)
-  "Try updating presence with `NEW-BUFFER-NAME' and `NEW-BUFFER-POSITION' while handling errors and disconnections."
+  "Try updating presence with NEW-BUFFER-NAME and NEW-BUFFER-POSITION.
+Handles errors and disconnections by cancelling updates and reconnecting."
   (setq elcord--last-known-buffer-name new-buffer-name
         elcord--last-known-position new-buffer-position)
   (condition-case err
@@ -680,10 +703,10 @@ If no text is available, use the value of `mode-name'."
      (elcord--start-reconnect))))
 
 (defun elcord--update-presence ()
-  "Conditionally update presence by testing the current buffer/line.
-If there is no 'previous' buffer attempt to find a non-boring buffer to initialize to."
+  "Conditionally update presence by testing the current buffer and line.
+If there is no previous buffer, attempt to find a non-boring buffer."
   (if (= elcord--last-known-position -1)
-      (when-let ((window (elcord--find-non-boring-window)))
+      (when-let* ((window (elcord--find-non-boring-window)))
         (with-current-buffer (window-buffer window)
           (elcord--try-update-presence (buffer-name) (count-lines (point-min) (point)))))
     (let ((new-buffer-name (buffer-name (current-buffer))))
@@ -713,18 +736,19 @@ If there is no 'previous' buffer attempt to find a non-boring buffer to initiali
   "Set presence to idle, pause update and timer."
   (unless elcord--idle-status
     (unless elcord-quiet
-      (message (format "elcord: %s" elcord-idle-message)))
+      (message "elcord: %s" elcord-idle-message))
 
-    ;;hacky way to stop updates and store elapsed time
-    (cancel-timer elcord--update-presence-timer)
+    ;; Stop updates and store elapsed time
+    (elcord--cancel-updates)
     (setq elcord--startup-time (string-to-number (format-time-string "%s" (time-subtract nil elcord--startup-time)))
-
           elcord--idle-status t)
 
     (let* ((activity
             `(("assets" . (,@(elcord--mode-icon-and-text)))
-              ("timestamps" ("start" ,@(string-to-number (format-time-string "%s" (current-time)))))
-              ("details" . "Idle") ("state" .  ,elcord-idle-message)))
+              ,@(when elcord-display-elapsed
+                  `(("timestamps" ("start" . ,(string-to-number (format-time-string "%s" (current-time)))))))
+              ("details" . "Idle")
+              ("state" . ,elcord-idle-message)))
            (nonce (format-time-string "%s%N"))
            (presence
             `(("cmd" . "SET_ACTIVITY")
