@@ -68,8 +68,8 @@ Mode icons will be loaded from this URL + the icon name + \".png\"."
   :type 'string
   :group 'elcord)
 
-(defcustom elcord-quiet 'nil
-  "Whether or not to supress elcord messages (connecting, disconnecting, etc.)"
+(defcustom elcord-quiet t
+  "Whether or not to suppress elcord messages (connecting, disconnecting, etc.)."
   :type 'boolean
   :group 'elcord)
 
@@ -443,8 +443,6 @@ Argument _EVNT The available output from the process."
   "Connects to the Discord socket."
   (or elcord--sock
       (ignore-errors
-        (unless elcord-quiet
-          (message "elcord: attempting reconnect.."))
         (when (setq elcord--sock (elcord--make-process))
           (condition-case nil
               (elcord--send-packet 0 `(("v" . 1) ("client_id" . ,(elcord--resolve-client-id))))
@@ -694,7 +692,8 @@ Handles errors and disconnections by cancelling updates and reconnecting."
       ;;Try and set the presence
       (elcord--set-presence)
     (error
-     (message "elcord: error setting presence: %s" (error-message-string err))
+     (unless elcord-quiet
+       (message "elcord: error setting presence: %s" (error-message-string err)))
      ;;If we hit an error, cancel updates
      (elcord--cancel-updates)
      ;; Disconnect
@@ -734,7 +733,7 @@ If there is no previous buffer, attempt to find a non-boring buffer."
 
 (defun elcord--start-idle ()
   "Set presence to idle, pause update and timer."
-  (unless elcord--idle-status
+  (when (and elcord--sock (not elcord--idle-status))
     (unless elcord-quiet
       (message "elcord: %s" elcord-idle-message))
 
